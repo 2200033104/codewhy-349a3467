@@ -14,7 +14,165 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      chat_messages: {
+        Row: {
+          content: string
+          created_at: string
+          evidence: Json | null
+          id: string
+          role: string
+          session_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          evidence?: Json | null
+          id?: string
+          role: string
+          session_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          evidence?: Json | null
+          id?: string
+          role?: string
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_messages_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "chat_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      chat_sessions: {
+        Row: {
+          created_at: string
+          id: string
+          repository_id: string | null
+          title: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          repository_id?: string | null
+          title?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          repository_id?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_sessions_repository_id_fkey"
+            columns: ["repository_id"]
+            isOneToOne: false
+            referencedRelation: "repositories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ingestion_runs: {
+        Row: {
+          error: string | null
+          finished_at: string | null
+          id: string
+          repository_id: string
+          stage: string | null
+          started_at: string
+          stats: Json | null
+          status: string
+        }
+        Insert: {
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          repository_id: string
+          stage?: string | null
+          started_at?: string
+          stats?: Json | null
+          status?: string
+        }
+        Update: {
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          repository_id?: string
+          stage?: string | null
+          started_at?: string
+          stats?: Json | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ingestion_runs_repository_id_fkey"
+            columns: ["repository_id"]
+            isOneToOne: false
+            referencedRelation: "repositories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      repositories: {
+        Row: {
+          created_at: string
+          default_branch: string | null
+          description: string | null
+          full_name: string
+          graph_mode: string
+          id: string
+          is_sample: boolean
+          language: string | null
+          last_ingested_at: string | null
+          name: string
+          node_count: number | null
+          owner: string
+          relationship_count: number | null
+          source: string
+          stars: number | null
+        }
+        Insert: {
+          created_at?: string
+          default_branch?: string | null
+          description?: string | null
+          full_name: string
+          graph_mode?: string
+          id?: string
+          is_sample?: boolean
+          language?: string | null
+          last_ingested_at?: string | null
+          name: string
+          node_count?: number | null
+          owner: string
+          relationship_count?: number | null
+          source?: string
+          stars?: number | null
+        }
+        Update: {
+          created_at?: string
+          default_branch?: string | null
+          description?: string | null
+          full_name?: string
+          graph_mode?: string
+          id?: string
+          is_sample?: boolean
+          language?: string | null
+          last_ingested_at?: string | null
+          name?: string
+          node_count?: number | null
+          owner?: string
+          relationship_count?: number | null
+          source?: string
+          stars?: number | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
