@@ -102,8 +102,14 @@ function shaOf(full: string): string {
   return full.replace(/^.*:/, "");
 }
 
-export async function ingestRepositoryGraph(fullName: string): Promise<IngestOutcome> {
+export async function ingestRepositoryGraph(
+  fullName: string,
+  opts: { resume?: boolean } = {},
+): Promise<IngestOutcome> {
   const supabase = getServerSupabase();
+  // Pipeline stages tracked on the ingestion run so interrupted runs can resume:
+  // fetching -> nodes (nodes + edges written) -> embeddings (semantic vectors backfilled).
+  let stage: "fetching" | "nodes" | "embeddings" = "fetching";
 
   // 1. GitHub data
   const repo: GhRepo = await fetchRepo(fullName);
@@ -144,13 +150,55 @@ export async function ingestRepositoryGraph(fullName: string): Promise<IngestOut
   if (runErr) throw new Error(`Could not start ingestion run: ${runErr.message}`);
   const runId = runRow!.id as string;
 
-  const fail = async (message: string) => {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const interrupted = stage === "embeddings";
     await supabase
       .from("ingestion_runs")
-      .update({ status: "failed", error: message, finished_at: new Date().toISOString() })
+      .update({
+        status: interrupted ? "interrupted" : "failed",
+        stage,
+        error: message,
+        finished_at: new Date().toISOString(),
+      })
       .eq("id", runId);
-    await supabase.from("repositories").update({ graph_mode: "failed" }).eq("id", repoRow!.id);
-  };
+    await supabase
+      .from("repositories")
+      .update({ graph_mode: interrupted ? "interrupted" : "failed" })
+      .eq("id", repoRow!.id);
+    throw error;
+  }
+}
+
+/**
+ * Backfill missing semantic embeddings for a repository's graph nodes.
+ * Used by the embedding stage of ingestion and by resume analysis.
+ */
+async function embedPendingNodes(repo: string): Promise<number> {
+  const pending = (await runCypher(
+    `MATCH (n:Node {repo: $repo})
+     WHERE n.type <> 'Repository' AND (n.embedding IS NULL OR size(n.embedding) = 0)
+     RETURN n.nodeId AS nodeId, n.type AS type, n.title AS title, n.summary AS summary
+     LIMIT 400`,
+    { repo },
+  )) as unknown as Array<{ nodeId: string; type: string; title: string; summary: string }>;
+  if (!pending.length) return 0;
+
+  const embeddings = await embedTexts(pending.map((n) => `${n.type}: ${n.title}. ${n.summary ?? ""}`));
+  for (let i = 0; i < pending.length; i += 25) {
+    const batch = pending.slice(i, i + 25).map((n, j) => ({
+      nodeId: n.nodeId,
+      embedding: embeddings[i + j] ?? [],
+    }));
+    await runCypher(
+      `UNWIND $rows AS row
+       MATCH (n:Node {nodeId: row.nodeId})
+       SET n.embedding = row.embedding`,
+      { rows: batch },
+    );
+  }
+  return pending.length;
+}
 
   try {
     // 3. Build graph rows
