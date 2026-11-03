@@ -413,31 +413,18 @@ async function embedPendingNodes(repo: string): Promise<number> {
 
     // 4. Write to Neo4j
     await ensureSchema();
-    await runCypher(`MATCH (n:Node {repo: $repo}) DETACH DELETE n`, { repo: repo.full_name });
+    if (!opts.resume) {
+      await runCypher(`MATCH (n:Node {repo: $repo}) DETACH DELETE n`, { repo: repo.full_name });
+    }
 
-    add({
-      id: "meta",
-      type: "_meta",
-      title: repo.full_name,
-      summary: "",
-      url: null,
-      date: null,
-      author: null,
-      extra: {},
-    });
-    void shaOf;
-
-    // Embed summaries in batches (skip meta + repository).
-    const embeddable = nodes.filter((n) => n.type !== "_meta");
-    const embeddings = await embedTexts(embeddable.map((n) => `${n.type}: ${n.title}. ${n.summary}`));
-
+    // 5. Write nodes (batched per type; MERGE keeps re-runs duplicate-free).
     const byType = new Map<string, NodeRow[]>();
-    embeddable.forEach((n, idx) => {
-      const row = { ...n, embedding: embeddings[idx] ?? [] };
+    for (const n of nodes) {
+      if (n.type === "_meta") continue;
       const list = byType.get(n.type) ?? [];
-      list.push(row as unknown as NodeRow);
+      list.push(n);
       byType.set(n.type, list);
-    });
+    }
 
     for (const [type, rows] of byType) {
       await runCypher(
@@ -450,8 +437,7 @@ async function embedPendingNodes(repo: string): Promise<number> {
              n.summaryText = row.title + ' ' + row.summary,
              n.url = row.url,
              n.date = row.date,
-             n.author = row.author,
-             n.embedding = row.embedding
+             n.author = row.author
          WITH n, row
          UNWIND keys(row.extra) AS k
          SET n[k] = row.extra[k]`,
