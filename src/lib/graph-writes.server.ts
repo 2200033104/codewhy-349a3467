@@ -411,6 +411,8 @@ async function embedPendingNodes(repo: string): Promise<number> {
     }
     for (const s of supersessions) link("SUPERSEDED_BY", s.fromId, s.toId);
 
+    stage = "nodes";
+
     // 4. Write to Neo4j
     await ensureSchema();
     if (!opts.resume) {
