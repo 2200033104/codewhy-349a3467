@@ -102,8 +102,14 @@ function shaOf(full: string): string {
   return full.replace(/^.*:/, "");
 }
 
-export async function ingestRepositoryGraph(fullName: string): Promise<IngestOutcome> {
+export async function ingestRepositoryGraph(
+  fullName: string,
+  opts: { resume?: boolean } = {},
+): Promise<IngestOutcome> {
   const supabase = getServerSupabase();
+  // Pipeline stages tracked on the ingestion run so interrupted runs can resume:
+  // fetching -> nodes (nodes + edges written) -> embeddings (semantic vectors backfilled).
+  let stage: "fetching" | "nodes" | "embeddings" = "fetching";
 
   // 1. GitHub data
   const repo: GhRepo = await fetchRepo(fullName);
@@ -144,13 +150,55 @@ export async function ingestRepositoryGraph(fullName: string): Promise<IngestOut
   if (runErr) throw new Error(`Could not start ingestion run: ${runErr.message}`);
   const runId = runRow!.id as string;
 
-  const fail = async (message: string) => {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const interrupted = stage === "embeddings";
     await supabase
       .from("ingestion_runs")
-      .update({ status: "failed", error: message, finished_at: new Date().toISOString() })
+      .update({
+        status: interrupted ? "interrupted" : "failed",
+        stage,
+        error: message,
+        finished_at: new Date().toISOString(),
+      })
       .eq("id", runId);
-    await supabase.from("repositories").update({ graph_mode: "failed" }).eq("id", repoRow!.id);
-  };
+    await supabase
+      .from("repositories")
+      .update({ graph_mode: interrupted ? "interrupted" : "failed" })
+      .eq("id", repoRow!.id);
+    throw error;
+  }
+}
+
+/**
+ * Backfill missing semantic embeddings for a repository's graph nodes.
+ * Used by the embedding stage of ingestion and by resume analysis.
+ */
+async function embedPendingNodes(repo: string): Promise<number> {
+  const pending = (await runCypher(
+    `MATCH (n:Node {repo: $repo})
+     WHERE n.type <> 'Repository' AND (n.embedding IS NULL OR size(n.embedding) = 0)
+     RETURN n.nodeId AS nodeId, n.type AS type, n.title AS title, n.summary AS summary
+     LIMIT 400`,
+    { repo },
+  )) as unknown as Array<{ nodeId: string; type: string; title: string; summary: string }>;
+  if (!pending.length) return 0;
+
+  const embeddings = await embedTexts(pending.map((n) => `${n.type}: ${n.title}. ${n.summary ?? ""}`));
+  for (let i = 0; i < pending.length; i += 25) {
+    const batch = pending.slice(i, i + 25).map((n, j) => ({
+      nodeId: n.nodeId,
+      embedding: embeddings[i + j] ?? [],
+    }));
+    await runCypher(
+      `UNWIND $rows AS row
+       MATCH (n:Node {nodeId: row.nodeId})
+       SET n.embedding = row.embedding`,
+      { rows: batch },
+    );
+  }
+  return pending.length;
+}
 
   try {
     // 3. Build graph rows
@@ -363,33 +411,22 @@ export async function ingestRepositoryGraph(fullName: string): Promise<IngestOut
     }
     for (const s of supersessions) link("SUPERSEDED_BY", s.fromId, s.toId);
 
+    stage = "nodes";
+
     // 4. Write to Neo4j
     await ensureSchema();
-    await runCypher(`MATCH (n:Node {repo: $repo}) DETACH DELETE n`, { repo: repo.full_name });
+    if (!opts.resume) {
+      await runCypher(`MATCH (n:Node {repo: $repo}) DETACH DELETE n`, { repo: repo.full_name });
+    }
 
-    add({
-      id: "meta",
-      type: "_meta",
-      title: repo.full_name,
-      summary: "",
-      url: null,
-      date: null,
-      author: null,
-      extra: {},
-    });
-    void shaOf;
-
-    // Embed summaries in batches (skip meta + repository).
-    const embeddable = nodes.filter((n) => n.type !== "_meta");
-    const embeddings = await embedTexts(embeddable.map((n) => `${n.type}: ${n.title}. ${n.summary}`));
-
+    // 5. Write nodes (batched per type; MERGE keeps re-runs duplicate-free).
     const byType = new Map<string, NodeRow[]>();
-    embeddable.forEach((n, idx) => {
-      const row = { ...n, embedding: embeddings[idx] ?? [] };
+    for (const n of nodes) {
+      if (n.type === "_meta") continue;
       const list = byType.get(n.type) ?? [];
-      list.push(row as unknown as NodeRow);
+      list.push(n);
       byType.set(n.type, list);
-    });
+    }
 
     for (const [type, rows] of byType) {
       await runCypher(
@@ -402,8 +439,7 @@ export async function ingestRepositoryGraph(fullName: string): Promise<IngestOut
              n.summaryText = row.title + ' ' + row.summary,
              n.url = row.url,
              n.date = row.date,
-             n.author = row.author,
-             n.embedding = row.embedding
+             n.author = row.author
          WITH n, row
          UNWIND keys(row.extra) AS k
          SET n[k] = row.extra[k]`,
@@ -438,7 +474,12 @@ export async function ingestRepositoryGraph(fullName: string): Promise<IngestOut
       );
     }
 
-    // 5. Counts + finish
+    // 6. Embedding stage (resumable): backfill semantic vectors for every node.
+    stage = "embeddings";
+    await supabase.from("ingestion_runs").update({ stage: "embeddings" }).eq("id", runId);
+    await embedPendingNodes(repo.full_name);
+
+    // 7. Counts + finish
     const countRows = await runCypher(
       `MATCH (n:Node {repo: $repo})
        WITH count(n) AS nodeCount
@@ -478,7 +519,117 @@ export async function ingestRepositoryGraph(fullName: string): Promise<IngestOut
 
     return { fullName: repo.full_name, stats, runId };
   } catch (error) {
-    await fail(error instanceof Error ? error.message : String(error));
+    const message = error instanceof Error ? error.message : String(error);
+    const interrupted = stage === "embeddings";
+    await supabase
+      .from("ingestion_runs")
+      .update({
+        status: interrupted ? "interrupted" : "failed",
+        stage,
+        error: message,
+        finished_at: new Date().toISOString(),
+      })
+      .eq("id", runId);
+    await supabase
+      .from("repositories")
+      .update({ graph_mode: interrupted ? "interrupted" : "failed" })
+      .eq("id", repoRow!.id);
     throw error;
   }
+}
+
+/**
+ * Resume an interrupted ingestion: continue from the recorded stage without
+ * re-fetching already-written data. MERGE keeps records duplicate-free.
+ */
+export async function resumeRepositoryGraph(fullName: string): Promise<IngestOutcome> {
+  const supabase = getServerSupabase();
+  const { data: repoRow } = await supabase
+    .from("repositories")
+    .select("*")
+    .eq("full_name", fullName)
+    .maybeSingle();
+  if (!repoRow) {
+    throw new Error("Repository not connected yet — start a fresh ingestion first.");
+  }
+
+  const { data: lastRun } = await supabase
+    .from("ingestion_runs")
+    .select("*")
+    .eq("repository_id", repoRow.id)
+    .order("started_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const lastStage = String(lastRun?.["stage"] ?? "");
+  const lastStatus = String(lastRun?.["status"] ?? "");
+  if (lastStatus === "succeeded") {
+    throw new Error("Ingestion already completed for this repository.");
+  }
+
+  // Fast path: nodes + edges are already in Neo4j (interrupted during the
+  // embedding stage) — finish embeddings and finalize without refetching GitHub.
+  if (lastStage === "nodes" || lastStage === "embeddings") {
+    await supabase
+      .from("ingestion_runs")
+      .update({ status: "running", stage: "embeddings", error: null, finished_at: null })
+      .eq("id", lastRun!.id);
+    await supabase.from("repositories").update({ graph_mode: "ingesting" }).eq("id", repoRow.id);
+
+    try {
+      const embedded = await embedPendingNodes(fullName);
+
+      const countRows = (await runCypher(
+        `MATCH (n:Node {repo: $repo})
+         WITH count(n) AS nodeCount
+         MATCH ()-[r]->()
+         RETURN nodeCount, count(r) AS relCount`,
+        { repo: fullName },
+      )) as unknown as Array<{ nodeCount: number; relCount: number }>;
+
+      const stats: IngestStats = {
+        commits: 0,
+        pullRequests: 0,
+        issues: 0,
+        files: 0,
+        functions: 0,
+        developers: 0,
+        decisions: 0,
+        incidents: 0,
+        supersessions: 0,
+        relationships: countRows[0]?.relCount ?? 0,
+      };
+
+      await supabase
+        .from("ingestion_runs")
+        .update({
+          status: "succeeded",
+          stage: "done",
+          stats: { ...stats, embeddedOnResume: embedded },
+          finished_at: new Date().toISOString(),
+        })
+        .eq("id", lastRun!.id);
+      await supabase
+        .from("repositories")
+        .update({
+          graph_mode: "neo4j",
+          node_count: countRows[0]?.nodeCount ?? 0,
+          relationship_count: countRows[0]?.relCount ?? 0,
+          last_ingested_at: new Date().toISOString(),
+        })
+        .eq("id", repoRow.id);
+
+      return { fullName, stats, runId: String(lastRun!.id) };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await supabase
+        .from("ingestion_runs")
+        .update({ status: "interrupted", stage: "embeddings", error: message, finished_at: new Date().toISOString() })
+        .eq("id", lastRun!.id);
+      throw error;
+    }
+  }
+
+  // Otherwise re-run the full pipeline; MERGE prevents duplicate records.
+  return ingestRepositoryGraph(fullName, { resume: true });
 }

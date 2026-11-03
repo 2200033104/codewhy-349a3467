@@ -4,7 +4,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { isEvidenceSufficient, type EvidenceItem } from "./graph-types";
-import { ingestRepositoryGraph, type IngestStats } from "./graph-writes.server";
+import { ingestRepositoryGraph, resumeRepositoryGraph, type IngestStats } from "./graph-writes.server";
 import {
   getContributors,
   getDecisionTimeline,
@@ -120,43 +120,52 @@ export interface IngestResponse {
   code?: string;
   stats?: IngestStats;
   repository?: RepositoryDTO;
+  resumed?: boolean;
+}
+
+async function runIngest(fullName: string, resume: boolean): Promise<IngestResponse> {
+  const supabase = getServerSupabase();
+  try {
+    const outcome = resume ? await resumeRepositoryGraph(fullName) : await ingestRepositoryGraph(fullName);
+    const { data: row } = await supabase
+      .from("repositories")
+      .select("*")
+      .eq("full_name", outcome.fullName)
+      .maybeSingle();
+    return {
+      ok: true,
+      resumed: resume,
+      stats: outcome.stats,
+      repository: row ? toRepoDTO(row as unknown as Record<string, unknown>) : undefined,
+    };
+  } catch (error) {
+    if (error instanceof GitHubError) {
+      return { ok: false, code: `GITHUB_${error.status}`, error: error.message };
+    }
+    const code = (error as { code?: string })?.code;
+    if (code === "NEO4J_NOT_CONFIGURED") {
+      return {
+        ok: false,
+        code: "NEO4J_NOT_CONFIGURED",
+        error:
+          "No Neo4j AuraDB credentials are configured yet. Add NEO4J_URI, NEO4J_USER and NEO4J_PASSWORD as project secrets to build real graphs — see Settings for setup steps.",
+      };
+    }
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
 }
 
 export const ingestRepository = createServerFn({ method: "POST" })
   .inputValidator((input: { fullName: string }) =>
     z.object({ fullName: z.string().regex(/^[\w.-]+\/[\w.-]+$/, "Use owner/repository format") }).parse(input),
   )
-  .handler(async ({ data }): Promise<IngestResponse> => {
-    const supabase = getServerSupabase();
-    const fullName = data.fullName.trim();
-    try {
-      const outcome = await ingestRepositoryGraph(fullName);
-      const { data: row } = await supabase
-        .from("repositories")
-        .select("*")
-        .eq("full_name", outcome.fullName)
-        .maybeSingle();
-      return {
-        ok: true,
-        stats: outcome.stats,
-        repository: row ? toRepoDTO(row as unknown as Record<string, unknown>) : undefined,
-      };
-    } catch (error) {
-      if (error instanceof GitHubError) {
-        return { ok: false, code: `GITHUB_${error.status}`, error: error.message };
-      }
-      const code = (error as { code?: string })?.code;
-      if (code === "NEO4J_NOT_CONFIGURED") {
-        return {
-          ok: false,
-          code: "NEO4J_NOT_CONFIGURED",
-          error:
-            "No Neo4j AuraDB credentials are configured yet. Add NEO4J_URI, NEO4J_USER and NEO4J_PASSWORD as project secrets to build real graphs — see Settings for setup steps.",
-        };
-      }
-      return { ok: false, error: error instanceof Error ? error.message : String(error) };
-    }
-  });
+  .handler(async ({ data }) => runIngest(data.fullName.trim(), false));
+
+export const resumeRepository = createServerFn({ method: "POST" })
+  .inputValidator((input: { fullName: string }) =>
+    z.object({ fullName: z.string().regex(/^[\w.-]+\/[\w.-]+$/, "Use owner/repository format") }).parse(input),
+  )
+  .handler(async ({ data }) => runIngest(data.fullName.trim(), true));
 
 export const getSampleRetrievalCheck = createServerFn({ method: "POST" })
   .inputValidator((input: { repoId: string; question: string }) =>
