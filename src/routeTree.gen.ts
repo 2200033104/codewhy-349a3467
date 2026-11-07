@@ -10,12 +10,47 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as AppConnectRouteImport } from './routes/_app.connect'
+import { Route as AppContributorsRouteImport } from './routes/_app.contributors'
+import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
+import { Route as AppDecisionsRouteImport } from './routes/_app.decisions'
+import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as ApiAskRouteImport } from './routes/api/ask'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppConnectRoute = AppConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppContributorsRoute = AppContributorsRouteImport.update({
+  id: '/contributors',
+  path: '/contributors',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDashboardRoute = AppDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDecisionsRoute = AppDecisionsRouteImport.update({
+  id: '/decisions',
+  path: '/decisions',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
 } as any)
 const ApiAskRoute = ApiAskRouteImport.update({
   id: '/api/ask',
@@ -25,27 +60,67 @@ const ApiAskRoute = ApiAskRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/connect': typeof AppConnectRoute
+  '/contributors': typeof AppContributorsRoute
+  '/dashboard': typeof AppDashboardRoute
+  '/decisions': typeof AppDecisionsRoute
+  '/settings': typeof AppSettingsRoute
   '/api/ask': typeof ApiAskRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/connect': typeof AppConnectRoute
+  '/contributors': typeof AppContributorsRoute
+  '/dashboard': typeof AppDashboardRoute
+  '/decisions': typeof AppDecisionsRoute
+  '/settings': typeof AppSettingsRoute
   '/api/ask': typeof ApiAskRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
+  '/_app/connect': typeof AppConnectRoute
+  '/_app/contributors': typeof AppContributorsRoute
+  '/_app/dashboard': typeof AppDashboardRoute
+  '/_app/decisions': typeof AppDecisionsRoute
+  '/_app/settings': typeof AppSettingsRoute
   '/api/ask': typeof ApiAskRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/ask'
+  fullPaths:
+    | '/'
+    | '/connect'
+    | '/contributors'
+    | '/dashboard'
+    | '/decisions'
+    | '/settings'
+    | '/api/ask'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/ask'
-  id: '__root__' | '/' | '/api/ask'
+  to:
+    | '/'
+    | '/connect'
+    | '/contributors'
+    | '/dashboard'
+    | '/decisions'
+    | '/settings'
+    | '/api/ask'
+  id:
+    | '__root__'
+    | '/'
+    | '/_app'
+    | '/_app/connect'
+    | '/_app/contributors'
+    | '/_app/dashboard'
+    | '/_app/decisions'
+    | '/_app/settings'
+    | '/api/ask'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
   ApiAskRoute: typeof ApiAskRoute
 }
 
@@ -58,6 +133,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/connect': {
+      id: '/_app/connect'
+      path: '/connect'
+      fullPath: '/connect'
+      preLoaderRoute: typeof AppConnectRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/contributors': {
+      id: '/_app/contributors'
+      path: '/contributors'
+      fullPath: '/contributors'
+      preLoaderRoute: typeof AppContributorsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/dashboard': {
+      id: '/_app/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/decisions': {
+      id: '/_app/decisions'
+      path: '/decisions'
+      fullPath: '/decisions'
+      preLoaderRoute: typeof AppDecisionsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/ask': {
       id: '/api/ask'
       path: '/api/ask'
@@ -68,8 +185,27 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppRouteChildren {
+  AppConnectRoute: typeof AppConnectRoute
+  AppContributorsRoute: typeof AppContributorsRoute
+  AppDashboardRoute: typeof AppDashboardRoute
+  AppDecisionsRoute: typeof AppDecisionsRoute
+  AppSettingsRoute: typeof AppSettingsRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppConnectRoute: AppConnectRoute,
+  AppContributorsRoute: AppContributorsRoute,
+  AppDashboardRoute: AppDashboardRoute,
+  AppDecisionsRoute: AppDecisionsRoute,
+  AppSettingsRoute: AppSettingsRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
   ApiAskRoute: ApiAskRoute,
 }
 export const routeTree = rootRouteImport

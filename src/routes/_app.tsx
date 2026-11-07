@@ -1,5 +1,5 @@
 import { Outlet, Link, createFileRoute, useRouterState } from "@tanstack/react-router";
-import { GitBranch, GraphNetwork, LayoutDashboard, MessagesSquare, Plug, Settings, Share2, Users } from "lucide-react";
+import { GitBranch, Network as GraphNetwork, LayoutDashboard, MessagesSquare, Plug, Settings, Share2, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { RepoProvider } from "@/components/repo-context";
 
