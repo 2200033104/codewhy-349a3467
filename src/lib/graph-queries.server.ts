@@ -119,13 +119,13 @@ export interface DecisionRow {
   id: string;
   title: string;
   description: string;
-  date: string | null;
+  date?: string | null;
   confidence: number;
-  url: string | null;
-  author: string | null;
+  url?: string | null;
+  author?: string | null;
   supersededBy: { id: string; title: string; confidence: number } | null;
   supersedes: { id: string; title: string } | null;
-  derivedFrom: Array<{ type: string; title: string; url: string | null }>;
+  derivedFrom: Array<{ type: string; title: string; url?: string | null }>;
 }
 
 export async function getDecisionTimeline(fullName: string, isSample: boolean): Promise<DecisionRow[]> {
@@ -197,7 +197,7 @@ export interface ContributorRow {
   pulls: number;
   issues: number;
   decisions: number;
-  url: string | null;
+  url?: string | null;
 }
 
 export async function getContributors(fullName: string, isSample: boolean): Promise<ContributorRow[]> {
@@ -243,9 +243,9 @@ export interface ActivityRow {
   id: string;
   type: string;
   title: string;
-  date: string | null;
-  url: string | null;
-  author: string | null;
+  date?: string | null;
+  url?: string | null;
+  author?: string | null;
 }
 
 export async function getRecentActivity(fullName: string, isSample: boolean, limit = 8): Promise<ActivityRow[]> {

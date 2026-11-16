@@ -7,7 +7,7 @@ import {
   createUIMessageStream,
   createUIMessageStreamResponse,
   streamText,
-  toUIMessageStreamResponse,
+
   type UIMessage,
 } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
@@ -62,7 +62,7 @@ async function persistMessage(
   evidence: EvidenceItem[],
 ) {
   const supabase = getServerSupabase();
-  await supabase.from("chat_messages").insert({ session_id: sessionId, role, content, evidence });
+  await supabase.from("chat_messages").insert({ session_id: sessionId, role, content, evidence: JSON.parse(JSON.stringify(evidence)) });
 }
 
 function refusalText(reason?: string): string {

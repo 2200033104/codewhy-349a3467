@@ -33,7 +33,7 @@ export function getDriver(): Driver {
   if (driver) return driver;
   const { uri, user, password } = getConfig();
   driver = neo4j.driver(uri, neo4j.auth.basic(user, password), {
-    disableTelemetry: true,
+
     maxConnectionPoolSize: 25,
     connectionAcquisitionTimeout: 20_000,
   });
@@ -47,7 +47,7 @@ export function recordToPlain(value: unknown): unknown {
     if (typeof v.toNumber === "function") return (v as unknown as { toNumber: () => number }).toNumber();
     if (Array.isArray(v)) return v.map(recordToPlain);
     const out: Record<string, unknown> = {};
-    for (const [k, val] of Object.entries(v)) out[k] = recordToPlain(val);
+    for (const [k, val] of Object.entries(v)) out[k as string] = recordToPlain(val);
     return out;
   }
   return value;
@@ -64,7 +64,7 @@ export async function runCypher(
     const result = await session.run(query, params);
     return result.records.map((r) => {
       const row: RecordRow = {};
-      for (const key of r.keys) row[key] = recordToPlain(r.get(key));
+      for (const key of r.keys) row[String(key)] = recordToPlain(r.get(key));
       return row;
     });
   } finally {

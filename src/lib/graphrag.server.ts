@@ -150,7 +150,7 @@ export async function retrieveFromNeo4j(fullName: string, question: string): Pro
     context: evidence
       .map(
         (e) =>
-          `- [${e.type}] ${e.title}${e.date ? ` (${e.date.slice(0, 10)})` : ""}${e.url ? ` <${e.url}>` : ""}${e.author ? ` by ${e.author}` : ""}\n  ${e.detail}\n  related: ${e.relations.join("; ") || "none"}`,
+          `- [${e.type}] ${e.title}${e.date ? ` (${e.date.slice(0, 10)})` : ""}${e.url ? ` <${e.url}>` : ""}${e.contributors[0] ? ` by ${e.contributors[0]}` : ""}\n  ${e.detail}\n  related: ${e.relations.join("; ") || "none"}`,
       )
       .join("\n"),
     confidence,

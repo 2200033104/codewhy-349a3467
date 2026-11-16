@@ -150,7 +150,7 @@ function build(): GraphDataset {
   }
 
   // Issues
-  const issues: Array<[number, string, string, string, string, string | null]> = [
+  const issues: Array<[number, string, string, string, string | null, string | null]> = [
     [29, "2026-03-10", "Order list endpoint slow under load — consider caching", "mira-kapoor", "18", null],
     [36, "2026-06-12", "Incident: order API outage June 11 (postmortem)", "jahnavi-reddy", "47", "1d7e88b"],
     [52, "2026-09-01", "Follow-up: delete legacy Redis adapter", "pavan-sai-reddy", "41", null],
