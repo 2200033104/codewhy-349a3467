@@ -8,6 +8,13 @@
       "when": 1793536021207,
       "tag": "0000_codewhy_core",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795255436798,
+      "tag": "0001_restrict_demo_access_rules",
+      "breakpoints": true
     }
   ]
 }

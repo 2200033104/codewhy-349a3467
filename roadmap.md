@@ -18,3 +18,5 @@ Full-stack GraphRAG engineering assistant. Track: Neo4j. Theme: AI & Developer T
 - [x] Tests for core rules (refusal on insufficient evidence, sample labeling)
 - [ ] Verify end-to-end with real public GitHub repo ingestion (real Neo4j only possible once AuraDB credentials are added — blocker: user must create AuraDB instance and add secrets)
 - [x] Resume Analysis button (resumes interrupted ingestion, MERGE avoids duplicates)
+- [ ] Tighten only the four selected public database access rules; preserve read-only sample browsing
+- [ ] Check overall website readiness after the access-rule changes and report remaining blockers
