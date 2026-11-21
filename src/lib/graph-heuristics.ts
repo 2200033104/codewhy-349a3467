@@ -70,7 +70,7 @@ export function extractSupersession(text: string): { target: string; matched: st
     /\b(supersed?es?|superseding|replaces?|replacing|deprecat(es?|ing)|in favor of|instead of|successor to)\s+(?:the\s+)?([a-z0-9_ .\/#-]{3,80})/i;
   const m = text.match(re);
   if (!m) return null;
-  const target = m[2].replace(/["'`]/g, "").trim().replace(/\s+/g, " ");
+  const target = (m[3] ?? "").replace(/["'`]/g, "").trim().replace(/\s+/g, " ");
   if (target.length < 3) return null;
   return { target, matched: m[0] };
 }
